@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ArrowLeft, Star, Clock, Heart, Award, Dumbbell, Flame, Target, Activity, Phone, Mail, MapPin, Calendar, TrendingUp, Users, CheckCircle2, Edit3, CalendarDays, BarChart3, Ban, X, Save, Trash2, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Search, User, Settings } from 'lucide-react'
+import { ArrowLeft, Star, Clock, Heart, Award, Dumbbell, Flame, Target, Activity, Phone, Mail, MapPin, Calendar, TrendingUp, Users, CheckCircle2, Edit3, CalendarDays, BarChart3, Ban, X, Save, Trash2, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Search, User, Settings, Plus } from 'lucide-react'
 import useAuthStore from '../store/authStore'
 import Modal from '../components/Modal'
 
@@ -314,6 +314,24 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
   const [scheduleSearch, setScheduleSearch] = useState('')
   const [selectedDate, setSelectedDate] = useState<Date | null>(null)
   const [scheduleData, setScheduleData] = useState<ScheduleItem[]>([])
+  const [showEditScheduleModal, setShowEditScheduleModal] = useState(false)
+  const [editingSchedule, setEditingSchedule] = useState<ScheduleItem | null>(null)
+  const [editScheduleForm, setEditScheduleForm] = useState<{
+    date: string
+    time: string
+    memberName: string
+    courseType: string
+    status: ScheduleItem['status']
+  }>({
+    date: '',
+    time: '',
+    memberName: '',
+    courseType: '',
+    status: 'pending'
+  })
+
+  const courseTypes = ['臀腿力量', '胸背增肌', '体态评估', '有氧耐力', '康复拉伸', '核心训练', '增肌训练', '功能性训练', '拳击训练', '减脂塑形', '力量训练', '综合体能', '柔韧性训练', '产后恢复']
+  const times = ['09:00', '09:30', '10:00', '10:30', '11:00', '14:00', '15:00', '16:00', '18:00', '18:30', '19:00']
 
   useEffect(() => {
     const fetchData = async () => {
@@ -336,10 +354,23 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
         setCoach(null)
       }
       setMembers(coachMembers)
-      const memberNames = coachMembers.map(m => m.name)
-      const scheduleData = getScheduleData(memberNames, coachId)
-      setScheduleData(scheduleData)
-      localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(scheduleData))
+      const storedSchedule = localStorage.getItem(`younggym_schedule_${coachId}`)
+      if (storedSchedule) {
+        try {
+          setScheduleData(JSON.parse(storedSchedule))
+        } catch (e) {
+          console.error('读取排课数据失败:', e)
+          const memberNames = coachMembers.map(m => m.name)
+          const scheduleData = getScheduleData(memberNames, coachId)
+          setScheduleData(scheduleData)
+          localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(scheduleData))
+        }
+      } else {
+        const memberNames = coachMembers.map(m => m.name)
+        const scheduleData = getScheduleData(memberNames, coachId)
+        setScheduleData(scheduleData)
+        localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(scheduleData))
+      }
       setLoading(false)
     }
     fetchData()
@@ -396,6 +427,76 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
     alert(`教练已禁用，原因：${disableReason}`)
     setDisableReason('')
     onNavigate('/coaches')
+  }
+
+  const handleAddSchedule = () => {
+    const today = new Date()
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    setEditingSchedule(null)
+    setEditScheduleForm({
+      date: todayStr,
+      time: '18:00',
+      memberName: '',
+      courseType: '力量训练',
+      status: 'pending'
+    })
+    setShowEditScheduleModal(true)
+  }
+
+  const handleEditSchedule = (schedule: ScheduleItem) => {
+    setEditingSchedule(schedule)
+    setEditScheduleForm({
+      date: schedule.date,
+      time: schedule.time,
+      memberName: schedule.memberName,
+      courseType: schedule.courseType,
+      status: schedule.status
+    })
+    setShowEditScheduleModal(true)
+  }
+
+  const handleDeleteSchedule = () => {
+    if (editingSchedule) {
+      setScheduleData(prev => prev.filter(item => item.id !== editingSchedule.id))
+      localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(scheduleData))
+      setShowEditScheduleModal(false)
+      alert('课表已删除')
+    }
+  }
+
+  const handleSaveSchedule = () => {
+    if (!editScheduleForm.date || !editScheduleForm.time || !editScheduleForm.memberName || !editScheduleForm.courseType) {
+      alert('请填写完整信息')
+      return
+    }
+    if (editingSchedule) {
+      setScheduleData(prev => {
+        const updated = prev.map(item => {
+          if (item.id === editingSchedule.id) {
+            return {
+              ...item,
+              ...editScheduleForm
+            }
+          }
+          return item
+        })
+        localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(updated))
+        return updated
+      })
+    } else {
+      const newSchedule: ScheduleItem = {
+        id: Date.now(),
+        ...editScheduleForm,
+        coachId: Number(coachId)
+      }
+      setScheduleData(prev => {
+        const updated = [...prev, newSchedule]
+        localStorage.setItem(`younggym_schedule_${coachId}`, JSON.stringify(updated))
+        return updated
+      })
+    }
+    setShowEditScheduleModal(false)
+    alert(editingSchedule ? '课表已更新' : '课表已新增')
   }
 
   const performanceData = getPerformanceData()
@@ -889,6 +990,13 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
                   月
                 </button>
               </div>
+              <button
+                onClick={handleAddSchedule}
+                className="flex items-center gap-1 px-3 py-1.5 bg-[#256EFF] text-white text-sm rounded-lg hover:bg-[#1E5EDB] transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                新增
+              </button>
             </div>
             
             <div className="flex-1 overflow-auto px-4">
@@ -949,7 +1057,12 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
                             <span className={`text-xs float-right ${cell.isToday ? 'text-blue-600 font-medium' : !cell.isCurrentMonth ? 'text-gray-300' : 'text-gray-500'}`}>{cell.date}</span>
                             <div className="space-y-1 mt-3">
                               {schedules.map((s, j) => (
-                                <div key={j} className={`text-xs px-2 py-1 rounded truncate ${s.status === 'completed' ? 'bg-green-100 text-green-700' : s.status === 'pending' ? 'bg-blue-100 text-blue-700' : s.status === 'confirm' ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700'}`} title={`${s.time} ${s.memberName} - ${s.courseType}`}>
+                                <div 
+                                  key={j} 
+                                  onClick={() => handleEditSchedule(s)}
+                                  className={`text-xs px-2 py-1 rounded truncate cursor-pointer hover:shadow-md transition-shadow ${s.status === 'completed' ? 'bg-green-100 text-green-700' : s.status === 'pending' ? 'bg-blue-100 text-blue-700' : s.status === 'confirm' ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700'}`} 
+                                  title={`${s.time} ${s.memberName} - ${s.courseType}`}
+                                >
                                   <span className="opacity-70 mr-1">{s.time}</span>{s.memberName}
                                 </div>
                               ))}
@@ -993,7 +1106,11 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
                           </div>
                           <div className="space-y-2">
                             {schedules.map((s, j) => (
-                              <div key={j} className={`text-xs px-2 py-2 rounded ${s.status === 'completed' ? 'bg-green-100 text-green-700' : s.status === 'pending' ? 'bg-blue-100 text-blue-700' : s.status === 'confirm' ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700'}`}>
+                              <div 
+                                key={j} 
+                                onClick={() => handleEditSchedule(s)}
+                                className={`text-xs px-2 py-2 rounded cursor-pointer hover:shadow-md transition-shadow ${s.status === 'completed' ? 'bg-green-100 text-green-700' : s.status === 'pending' ? 'bg-blue-100 text-blue-700' : s.status === 'confirm' ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700'}`}
+                              >
                                 <p className="font-medium">{s.time}</p>
                                 <p className="truncate">{s.memberName}</p>
                                 <p className="text-[10px] opacity-70">{s.courseType}</p>
@@ -1025,7 +1142,11 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
                         return <p className="text-center text-gray-400 py-8">当日暂无课程安排</p>
                       }
                       return filteredSchedule.map((s, i) => (
-                        <div key={i} className={`flex items-center gap-4 p-3 rounded-lg ${s.status === 'completed' ? 'bg-green-50' : s.status === 'pending' ? 'bg-blue-50' : s.status === 'confirm' ? 'bg-orange-50' : 'bg-red-50'}`}>
+                        <div 
+                          key={i} 
+                          onClick={() => handleEditSchedule(s)}
+                          className={`flex items-center gap-4 p-3 rounded-lg cursor-pointer hover:shadow-md transition-shadow ${s.status === 'completed' ? 'bg-green-50' : s.status === 'pending' ? 'bg-blue-50' : s.status === 'confirm' ? 'bg-orange-50' : 'bg-red-50'}`}
+                        >
                           <div className={`w-16 text-center px-2 py-1 rounded text-sm font-medium ${s.status === 'completed' ? 'bg-green-100 text-green-700' : s.status === 'pending' ? 'bg-blue-100 text-blue-700' : s.status === 'confirm' ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700'}`}>
                             {s.time}
                           </div>
@@ -1044,6 +1165,91 @@ export default function CoachDetail({ coachId, onNavigate }: CoachDetailProps) {
               )}
             </div>
           </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={showEditScheduleModal} onClose={() => setShowEditScheduleModal(false)} title={editingSchedule ? "编辑课表安排" : "新增课表安排"} width="700px">
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">日期</label>
+            <input
+              type="date"
+              value={editScheduleForm.date}
+              onChange={(e) => setEditScheduleForm({ ...editScheduleForm, date: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#256EFF] focus:border-[#256EFF]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">时间</label>
+            <select
+              value={editScheduleForm.time}
+              onChange={(e) => setEditScheduleForm({ ...editScheduleForm, time: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#256EFF] focus:border-[#256EFF]"
+            >
+              {times.map(t => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">会员姓名</label>
+            <input
+              type="text"
+              value={editScheduleForm.memberName}
+              onChange={(e) => setEditScheduleForm({ ...editScheduleForm, memberName: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#256EFF] focus:border-[#256EFF]"
+              placeholder="请输入会员姓名"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">课程类型</label>
+            <select
+              value={editScheduleForm.courseType}
+              onChange={(e) => setEditScheduleForm({ ...editScheduleForm, courseType: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#256EFF] focus:border-[#256EFF]"
+            >
+              {courseTypes.map(t => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">状态</label>
+            <select
+              value={editScheduleForm.status}
+              onChange={(e) => setEditScheduleForm({ ...editScheduleForm, status: e.target.value as ScheduleItem['status'] })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#256EFF] focus:border-[#256EFF]"
+            >
+              <option value="pending">待上课</option>
+              <option value="confirm">待确认</option>
+              <option value="completed">已完成</option>
+              <option value="leave">请假</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 mt-6">
+          <button
+            onClick={() => setShowEditScheduleModal(false)}
+            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+          >
+            取消
+          </button>
+          {editingSchedule && (
+            <button
+              onClick={handleDeleteSchedule}
+              className="px-4 py-2 border border-red-300 text-red-600 rounded-lg hover:bg-red-50 flex items-center gap-2"
+            >
+              <Trash2 className="w-4 h-4" />
+              删除
+            </button>
+          )}
+          <button
+            onClick={handleSaveSchedule}
+            className="px-4 py-2 bg-[#256EFF] text-white rounded-lg hover:bg-[#1E5EDB] flex items-center gap-2"
+          >
+            <Save className="w-4 h-4" />
+            {editingSchedule ? '保存修改' : '确认新增'}
+          </button>
         </div>
       </Modal>
 

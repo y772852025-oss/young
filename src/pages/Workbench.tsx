@@ -284,40 +284,29 @@ export default function Workbench() {
   const [timeRange, setTimeRange] = useState<'本月' | '近3个月' | '近6个月' | '近12个月'>('本月')
 
   const generateTwelveMonthData = () => {
-    const data = []
     const now = new Date()
-    const baseIncome = stats?.monthlyIncome || 386420
-    const baseExpense = stats?.monthlyExpense || 181230
-    
+    const monthNames = []
     for (let i = 11; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      const month = `${date.getMonth() + 1}月`
-      let income: number
-      let expense: number
-      
-      if (i === 0) {
-        income = 386000
-        expense = 181000
-      } else if (i === 1) {
-        income = 425000
-        expense = 227000
-      } else if (i === 2) {
-        income = 324000
-        expense = 155000
-      } else {
-        const incomeVariation = (Math.random() - 0.5) * 0.4
-        const expenseVariation = (Math.random() - 0.5) * 0.3
-        income = Math.round(baseIncome * (1 + incomeVariation))
-        expense = Math.round(baseExpense * (1 + expenseVariation))
-      }
-      
-      data.push({
-        month,
-        income,
-        expense
-      })
+      monthNames.push(`${date.getMonth() + 1}月`)
     }
-    return data
+    
+    const fixedData = [
+      { month: monthNames[0], income: 352000, expense: 168000 },
+      { month: monthNames[1], income: 318000, expense: 145000 },
+      { month: monthNames[2], income: 365000, expense: 172000 },
+      { month: monthNames[3], income: 412000, expense: 198000 },
+      { month: monthNames[4], income: 378000, expense: 175000 },
+      { month: monthNames[5], income: 405000, expense: 192000 },
+      { month: monthNames[6], income: 346000, expense: 162000 },
+      { month: monthNames[7], income: 382000, expense: 178000 },
+      { month: monthNames[8], income: 324000, expense: 155000 },
+      { month: monthNames[9], income: 425000, expense: 227000 },
+      { month: monthNames[10], income: 386000, expense: 181000 },
+      { month: monthNames[11], income: 386000, expense: 181000 }
+    ]
+    
+    return fixedData
   }
 
   const twelveMonthData = generateTwelveMonthData()
@@ -332,11 +321,12 @@ export default function Workbench() {
     const today = now.getDate()
     const currentMonthData = twelveMonthData.find(d => d.month === `${now.getMonth() + 1}月`)
     const totalIncome = currentMonthData?.income || 386000
-    const dailyAmounts: number[] = []
     
+    const fixedDailyWeights = [1.2, 0.9, 1.1, 0.8, 1.3, 1.0, 0.9, 1.2, 1.1, 0.8, 1.0, 1.3, 1.1, 0.9, 1.2, 1.0, 0.8, 1.1, 1.3, 1.0, 0.9]
+    
+    const dailyAmounts: number[] = []
     for (let i = 0; i < today; i++) {
-      const weight = Math.random() * 0.6 + 0.7
-      dailyAmounts.push(weight)
+      dailyAmounts.push(fixedDailyWeights[i % fixedDailyWeights.length])
     }
     
     const totalWeight = dailyAmounts.reduce((sum, w) => sum + w, 0)
@@ -883,6 +873,21 @@ export default function Workbench() {
       const memberNames = myMembers.map(m => m.name)
       setScheduleData(generateWeekSchedule(memberNames, coachId))
     }
+  }, [isCoach, coachId])
+
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === `younggym_schedule_${coachId}` && e.newValue) {
+        try {
+          setScheduleData(JSON.parse(e.newValue))
+        } catch (e) {
+          console.error('读取排课数据失败:', e)
+        }
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    return () => window.removeEventListener('storage', handleStorageChange)
   }, [isCoach, coachId])
   
   const todayDateStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`
